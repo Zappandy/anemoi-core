@@ -52,6 +52,7 @@ class FusedEdges(NamedTuple):
     weight: Tensor  # [heads*channels, edge_dim]
     bias: Tensor  # [heads*channels]
 
+
 # Number of chunks used in inference (https://github.com/ecmwf/anemoi-core/pull/66)
 NUM_CHUNKS_INFERENCE = int(os.environ.get("ANEMOI_INFERENCE_NUM_CHUNKS", "1"))
 NUM_CHUNKS_INFERENCE_PROCESSOR = int(os.environ.get("ANEMOI_INFERENCE_NUM_CHUNKS_PROCESSOR", NUM_CHUNKS_INFERENCE))
@@ -698,8 +699,7 @@ class GraphTransformerBaseBlock(BaseBlock, ABC):
             and edge_attr.shape[-1] == lin_edge.in_features
             and supports_fused_edges(lin_edge.in_features)
             and not (
-                torch.is_grad_enabled()
-                and any(t.requires_grad for t in (x_src, x_dst, edge_attr, lin_edge.weight))
+                torch.is_grad_enabled() and any(t.requires_grad for t in (x_src, x_dst, edge_attr, lin_edge.weight))
             )
         )
 
@@ -887,7 +887,9 @@ class GraphTransformerBaseBlock(BaseBlock, ABC):
         edges_are_dst_sorted: bool = True,
     ) -> Tensor:
         if isinstance(edges, FusedEdges):
-            out = self._fused_attention_block(query, key, value, edges, edge_index, size, num_chunks, edges_are_dst_sorted)
+            out = self._fused_attention_block(
+                query, key, value, edges, edge_index, size, num_chunks, edges_are_dst_sorted
+            )
             if out is not None:
                 return out
             edges = self._materialize_edges(edges)
