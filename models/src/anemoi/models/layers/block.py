@@ -40,7 +40,9 @@ LOGGER = logging.getLogger(__name__)
 
 # Number of chunks used in inference (https://github.com/ecmwf/anemoi-core/pull/66)
 NUM_CHUNKS_INFERENCE = inference_num_chunks_from_env("ANEMOI_INFERENCE_NUM_CHUNKS", 1)
-NUM_CHUNKS_INFERENCE_PROCESSOR = inference_num_chunks_from_env("ANEMOI_INFERENCE_NUM_CHUNKS_PROCESSOR", NUM_CHUNKS_INFERENCE)
+NUM_CHUNKS_INFERENCE_PROCESSOR = inference_num_chunks_from_env(
+    "ANEMOI_INFERENCE_NUM_CHUNKS_PROCESSOR", NUM_CHUNKS_INFERENCE
+)
 # Change attention implementation during inference runtime
 ATTENTION_BACKEND = os.environ.get("ANEMOI_INFERENCE_GRAPHTRANSFORMER_ATTENTION_BACKEND", "")
 
