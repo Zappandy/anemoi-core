@@ -108,20 +108,19 @@ def test_fused_chunked_is_bit_identical_to_single_launch() -> None:
 
 
 @requires_gpu
-def test_unsorted_edges_fall_back_to_unfused() -> None:
-    torch.manual_seed(2)
+def test_unsorted_edges_are_declined_by_the_fused_path() -> None:
     num_nodes, num_edges, edge_dim = 100, 800, 3
     block = _block("triton_fused", edge_dim).cuda().eval()
     x = torch.randn(num_nodes, 64, device="cuda")
     edge_attr = torch.randn(num_edges, edge_dim, device="cuda")
-    edge_index = torch.stack(
-        [torch.randint(0, num_nodes, (num_edges,), device="cuda"), torch.randint(0, num_nodes, (num_edges,), device="cuda")]
-    )
+    edge_index = _graph(num_nodes, num_edges, "cuda")
     with torch.no_grad():
         q, k, v, e = block.get_qkve(x, edge_attr)
-        out = block._forward_edges_sharded_attention(q, k, v, e, edge_index, num_nodes, 2, False)
-    assert out.shape == (num_nodes, 64)
-    assert torch.isfinite(out).all()
+        q, k, v, e = block.prepare_qkve_edge_sharding(q, k, v, e)
+        assert isinstance(e, FusedEdges)
+        # the caller then materialises the edges and takes the unfused path
+        assert block._fused_attention_block(q, k, v, e, edge_index, num_nodes, 1, False) is None
+        assert block._materialize_edges(e).shape == (num_edges, block.num_heads, block.out_channels_conv)
 
 
 @requires_gpu
