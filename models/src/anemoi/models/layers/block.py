@@ -861,7 +861,7 @@ class GraphTransformerBaseBlock(BaseBlock, ABC):
             self.set_attention_function()
             self._attention_backend_applied = True
 
-        if self.graph_attention_backend == "triton":
+        if self.graph_attention_backend in ("triton", "triton_fused"):
             csc, perm, reverse = edge_index_to_csc(
                 edge_index, num_nodes=conv_size, reverse=True, edges_are_dst_sorted=edges_are_dst_sorted
             )

@@ -142,3 +142,29 @@ def test_kernel_matches_original_kernel_with_projected_edges() -> None:
         out = graph_transformer_attention_fused_edges(q, k, v, a, w, bias, csc[0], csc[1], True)
         torch.testing.assert_close(out.float(), ref.float(), atol=6e-2, rtol=6e-2)
         assert (out.float() - ref.float()).abs().mean() < 1e-4
+
+
+@requires_gpu
+@pytest.mark.parametrize("sorted_edges", [True, False])
+@pytest.mark.parametrize("num_chunks", [1, 3])
+def test_unfused_fallback_of_fused_backend_matches_triton(sorted_edges, num_chunks) -> None:
+    """Training (autograd) and unsorted edges take the unfused path; it must behave like the 'triton' backend."""
+    torch.manual_seed(3)
+    num_nodes, num_edges, edge_dim = 120, 900, 3
+    fused = _block("triton_fused", edge_dim).cuda().eval()
+    plain = _block("triton", edge_dim).cuda().eval()
+    plain.load_state_dict(fused.state_dict())
+    x = torch.randn(num_nodes, 64, device="cuda")
+    edge_attr = torch.randn(num_edges, edge_dim, device="cuda")
+    edge_index = _graph(num_nodes, num_edges, "cuda")
+    if not sorted_edges:
+        edge_index = edge_index[:, torch.randperm(num_edges, device="cuda")]
+    if not sorted_edges and num_chunks > 1:
+        pytest.skip("chunking requires destination-sorted edges")
+    outs = []
+    for block in (plain, fused):
+        q, k, v, e = block.get_qkve(x, edge_attr)  # grad enabled: the fused backend must fall back
+        assert not isinstance(e, FusedEdges)
+        outs.append(block._forward_edges_sharded_attention(q, k, v, e, edge_index, num_nodes, num_chunks, sorted_edges))
+    torch.testing.assert_close(outs[1], outs[0], atol=1e-5, rtol=1e-5)
+    outs[1].sum().backward()  # the fallback is differentiable (training with triton_fused)
