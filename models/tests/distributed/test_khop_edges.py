@@ -252,3 +252,32 @@ class TestBuildGraphPartition:
         partition = build_graph_partition(edge_index_sorted, num_parts, (10, num_dst))
         sizes = partition.dst_splits
         assert max(sizes) - min(sizes) <= 1
+
+
+class TestBuildGraphPartitionSyncs:
+    """build_graph_partition must not synchronise once per part (one .item() per part also broke torch.compile graphs)."""
+
+    @pytest.mark.parametrize("num_parts", [1, 3, 8])
+    def test_no_item_calls_and_correct_splits(self, num_parts, monkeypatch):
+        generator = torch.Generator().manual_seed(1)
+        num_dst, num_edges = 25, 120
+        dst = torch.sort(torch.randint(0, num_dst, (num_edges,), generator=generator))[0]
+        edge_index = torch.stack([torch.randint(0, 30, (num_edges,), generator=generator), dst])
+
+        def no_item(self):
+            raise AssertionError("Tensor.item() called in build_graph_partition")
+
+        monkeypatch.setattr(torch.Tensor, "item", no_item)
+        partition = build_graph_partition(edge_index, num_parts, (30, num_dst))
+        monkeypatch.undo()
+
+        assert sum(partition.edge_splits) == num_edges
+        assert all(isinstance(n, int) for n in partition.edge_splits)
+        degree_per_dst = torch.bincount(dst, minlength=num_dst)
+        expected = [int(c.sum()) for c in torch.split(degree_per_dst, partition.dst_splits)]
+        assert partition.edge_splits == expected
+
+    def test_rejects_non_positive_num_parts(self):
+        edge_index = torch.tensor([[0, 1], [0, 1]])
+        with pytest.raises(ValueError, match="num_parts"):
+            build_graph_partition(edge_index, 0, (2, 2))
