@@ -9,12 +9,11 @@
 
 """Opt-in bf16 weights for inference.
 
-Autocast casts weights and activations to bf16 on every op. Converting the weights once
-and casting only the floating inputs of weight-bearing modules gives the same arithmetic
-without the per-op cast cost, and halves weight memory.
+``cast_to_bf16_weights`` converts a network to bf16 once and makes the weight-bearing modules cast
+their floating inputs to the weight dtype, so that the network can run without ``torch.autocast``.
 
-The prognostic state stays in fp32: the decoder output is promoted to fp32 before the
-residual skip is added, so only the network internals run in bf16. Use with autocast off.
+The prognostic state stays in fp32: the decoder output is promoted to fp32 before the residual skip
+is added, so only the network internals run in bf16. Use with autocast off.
 """
 
 import logging
